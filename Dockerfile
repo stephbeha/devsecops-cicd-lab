@@ -14,7 +14,7 @@ RUN groupadd -r appuser \
 WORKDIR /app
 COPY --from=builder /install /usr/local
 COPY --chown=appuser:appuser app ./app
-USER appuser
+# USER appuser
 EXPOSE 5000
 HEALTHCHECK --interval=30s --timeout=3s \
   CMD python -c "import urllib.request as u; u.urlopen('http://127.0.0.1:5000/health')"

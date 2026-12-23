@@ -42,7 +42,7 @@ jobs:
         run: |
           semgrep scan --config p/python --config p/flask --config p/owasp-top-ten \
             --error --json -o reports/semgrep.json app/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: sast-reports
@@ -105,13 +105,13 @@ jobs:
           output: sbom-cyclonedx.json
           exit-code: "0"
       - name: Upload SBOM artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sbom-cyclonedx
           path: sbom-cyclonedx.json
       - name: Export image for DAST
         run: docker save devsecops-notes:${{ github.sha }} | gzip > image.tar.gz
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: docker-image
           path: image.tar.gz
@@ -143,7 +143,7 @@ jobs:
       - name: Stop container
         if: always()
         run: docker rm -f target || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: zap-dast-report

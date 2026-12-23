@@ -1,6 +1,6 @@
 # End-to-End DevSecOps CI/CD Pipeline
 
-A shift-left DevSecOps lab demonstrating how to secure a containerized Python Flask REST API with automated security gates in **GitHub Actions** — validated against both a hardened `main` branch (all checks passing) and an intentionally vulnerable `demo/vulnerable` branch (merge blocked).
+A shift-left DevSecOps lab demonstrating how to secure a containerized Python Flask REST API with automated security gates in **GitHub Actions** validated against both a hardened `main` branch (all checks passing) and an intentionally vulnerable `demo/vulnerable` branch (merge blocked).
 
 ## Pipeline Architecture
 
@@ -32,7 +32,7 @@ flowchart LR
 
 ## Application & Container Hardening
 
-- **SQL injection prevention:** Parameterized SQLite queries (`?` placeholders) in `app/db.py` and `app/main.py` — verified by `test_sqli_payload_is_neutralized`.
+- **SQL injection prevention:** Parameterized SQLite queries (`?` placeholders) in `app/db.py` and `app/main.py` verified by `test_sqli_payload_is_neutralized`.
 - **Input validation:** Strict title (1–100 chars) and content (1–1000 chars) validation on `POST /notes`.
 - **HTTP security headers** on every response:
   - `X-Content-Type-Options: nosniff`

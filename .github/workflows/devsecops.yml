@@ -1,0 +1,151 @@
+name: DevSecOps Pipeline
+
+on:
+  push:
+    branches: [main, "demo/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  secret-scan:
+    name: Secret Scan (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  sast:
+    name: SAST (Bandit + Semgrep)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install SAST tools
+        run: pip install --no-cache-dir bandit semgrep
+      - name: Prepare reports directory
+        run: mkdir -p reports
+      - name: Run Bandit
+        run: |
+          bandit -r app/ -ll -f json -o reports/bandit.json || true
+          bandit -r app/ -ll
+      - name: Run Semgrep
+        run: |
+          semgrep scan --config p/python --config p/flask --config p/owasp-top-ten \
+            --error --json -o reports/semgrep.json app/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sast-reports
+          path: reports/
+
+  sca-and-iac:
+    name: SCA & Dockerfile Scan (Trivy + Hadolint)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lint Dockerfile (Hadolint)
+        uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: Dockerfile
+          failure-threshold: error
+      - name: Scan dependencies (Trivy FS)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: Scan IaC / Dockerfile (Trivy Config)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: config
+          scan-ref: .
+          severity: CRITICAL,HIGH
+          exit-code: "1"
+
+  build-scan-sbom:
+    name: Test, Build, Image Scan & SBOM
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install deps & run tests
+        run: |
+          pip install --no-cache-dir -r requirements.txt pytest
+          pytest -v
+      - name: Build hardened Docker image
+        run: docker build -t devsecops-notes:${{ github.sha }} .
+      - name: Scan container image (Trivy)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: image
+          image-ref: devsecops-notes:${{ github.sha }}
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: Generate CycloneDX SBOM
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: image
+          image-ref: devsecops-notes:${{ github.sha }}
+          format: cyclonedx
+          output: sbom-cyclonedx.json
+          exit-code: "0"
+      - name: Upload SBOM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom-cyclonedx
+          path: sbom-cyclonedx.json
+      - name: Export image for DAST
+        run: docker save devsecops-notes:${{ github.sha }} | gzip > image.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: docker-image
+          path: image.tar.gz
+          retention-days: 1
+
+  dast:
+    name: DAST (OWASP ZAP Baseline)
+    runs-on: ubuntu-latest
+    needs: build-scan-sbom
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: docker-image
+      - name: Load and start container
+        run: |
+          gunzip -c image.tar.gz | docker load
+          docker run -d --name target -p 127.0.0.1:5000:5000 devsecops-notes:${{ github.sha }}
+          for i in $(seq 1 15); do
+            curl -sf http://127.0.0.1:5000/health && break
+            sleep 1
+          done
+      - name: Run OWASP ZAP Baseline scan
+        run: |
+          mkdir -p reports && chmod 777 reports
+          docker run --rm --network host \
+            -v "$(pwd)/reports:/zap/wrk:rw" \
+            ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py -t http://127.0.0.1:5000 -r zap-report.html -I
+      - name: Stop container
+        if: always()
+        run: docker rm -f target || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: zap-dast-report
+          path: reports/zap-report.html
+

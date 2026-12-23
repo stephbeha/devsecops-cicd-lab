@@ -59,7 +59,7 @@ jobs:
           dockerfile: Dockerfile
           failure-threshold: error
       - name: Scan dependencies (Trivy FS)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: fs
           scan-ref: .
@@ -67,7 +67,7 @@ jobs:
           ignore-unfixed: true
           exit-code: "1"
       - name: Scan IaC / Dockerfile (Trivy Config)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: config
           scan-ref: .
@@ -89,7 +89,7 @@ jobs:
       - name: Build hardened Docker image
         run: docker build -t devsecops-notes:${{ github.sha }} .
       - name: Scan container image (Trivy)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: image
           image-ref: devsecops-notes:${{ github.sha }}
@@ -97,7 +97,7 @@ jobs:
           ignore-unfixed: true
           exit-code: "1"
       - name: Generate CycloneDX SBOM
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: image
           image-ref: devsecops-notes:${{ github.sha }}
